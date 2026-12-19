@@ -294,9 +294,9 @@ export const HomePage: React.FC = () => {
                     placeholder="Try “React”, “Figma” or “AWS”"
                     className="flex-1 min-w-0 h-[68px] pl-14 pr-3 bg-transparent text-[18px] text-[#111827] placeholder-[#94A3B8] focus:outline-none"
                   />
-                  <button type="submit" className="ed-btn ed-btn-filled mr-2 !h-[52px]">
+                  <button type="submit" aria-label="Search courses" className="ed-btn ed-btn-filled mr-2 !h-[52px]">
                     <span className="hidden sm:inline">Search</span>
-                    <ArrowRight className="w-5 h-5" />
+                    <ArrowRight className="w-5 h-5" aria-hidden="true" />
                   </button>
                 </div>
               </form>

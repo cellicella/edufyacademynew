@@ -81,7 +81,7 @@ export const LeadTutorSection: React.FC<{ courseHref?: string | null; courseCoun
           <div className="mt-8 flex flex-wrap gap-3 justify-center md:justify-start">
             {courseHref && (
               <Link to={courseHref} className="ed-btn ed-btn-filled">
-                Learn more <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                View {t.name}'s course <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Link>
             )}
             <Link to="/courses" className="ed-btn ed-btn-outlined">
