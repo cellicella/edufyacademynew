@@ -29,6 +29,7 @@ import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { HomePage } from './pages/public/HomePage';
 import { MarketplacePage } from './pages/public/MarketplacePage';
 import { CourseDetailsPage } from './pages/public/CourseDetailsPage';
+import { InternshipOfferPage } from './pages/public/InternshipOfferPage';
 import { CategoriesPage } from './pages/public/CategoriesPage';
 import { InstructorsPage } from './pages/public/InstructorsPage';
 import { InstructorDetailsPage } from './pages/public/InstructorDetailsPage';
@@ -112,6 +113,7 @@ export default function App() {
                 <Route index element={<HomePage />} />
                 <Route path="courses" element={<MarketplacePage />} />
                 <Route path="courses/:id" element={<CourseDetailsPage />} />
+                <Route path="internship" element={<InternshipOfferPage />} />
                 <Route path="categories" element={<CategoriesPage />} />
                 <Route path="bundles" element={<BundlesPage />} />
                 <Route path="bundles/:id" element={<BundleDetailsPage />} />
