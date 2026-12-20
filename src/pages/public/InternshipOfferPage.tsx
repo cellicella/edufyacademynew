@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -16,11 +16,16 @@ import {
   Users,
 } from 'lucide-react';
 import { courseService } from '../../services/api';
+import { supabase } from '../../lib/supabase';
 import { Course } from '../../types';
 import { useCartWishlist } from '../../context/CartWishlistContext';
+import { useAuth } from '../../context/AuthContext';
 import { useResumePurchase } from '../../hooks/usePurchaseFlow';
 import { CoursePurchaseButton, EnrollNowButton, StickyPurchaseBar } from '../../components/course/CoursePurchase';
 import { OfferBar, OfferMarquee, OfferPopup } from '../../components/site/OfferHooks';
+import { GoogleCheckoutSignin } from '../../components/site/GoogleCheckoutSignin';
+import { captureCheckoutContext } from '../../lib/checkoutContext';
+import { track } from '../../lib/track';
 import { displayInstructor } from '../../config/leadInstructor';
 import { calculateDiscountPercent, formatDuration } from '../../utils/courseUtils';
 import { formatINR } from '../../utils/currency';
@@ -94,8 +99,12 @@ export const InternshipOfferPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  // Genuine first-100 launch counter — backed by real active enrollments (get_internship_offer_status RPC).
+  // Fail-safe: if it can't load, the offer is treated as open and no counter is shown (never fabricated).
+  const [offer, setOffer] = useState<{ seatsTotal: number; seatsLeft: number; enrolled: number; offerOpen: boolean } | null>(null);
   const navigate = useNavigate();
   const { initiateCourseEnrollment, isEnrolled } = useCartWishlist();
+  const { isAuthenticated } = useAuth();
 
   useSeo({
     title: 'Land Your First Internship — ₹9 Launch Offer | Edufy Academy',
@@ -115,6 +124,39 @@ export const InternshipOfferPage: React.FC = () => {
     });
   }, []);
 
+  // Genuine first-100 offer status from the backend (real enrollment count). Silent on failure.
+  useEffect(() => {
+    let active = true;
+    supabase
+      .rpc('get_internship_offer_status')
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        const d = data as { seats_total?: number; seats_left?: number; enrolled?: number; offer_open?: boolean };
+        setOffer({
+          seatsTotal: Number(d.seats_total ?? 100),
+          seatsLeft: Math.max(0, Number(d.seats_left ?? 0)),
+          enrolled: Math.max(0, Number(d.enrolled ?? 0)),
+          offerOpen: d.offer_open !== false,
+        });
+      })
+      .catch(() => {/* fail-safe: no counter, offer treated as open */});
+    return () => { active = false; };
+  }, []);
+
+  // Capture campaign (UTM) + device once on landing (survives sign-in, attached to the order) and record an
+  // anonymous page view for the conversion dashboard. No personal data is sent.
+  useEffect(() => {
+    captureCheckoutContext();
+    track('page_view', { courseId: INTERNSHIP_COURSE_ID });
+  }, []);
+
+  // Record a funnel "registration" when a guest signs in while on this page (anonymous; counts once per session).
+  const wasAuthed = useRef(isAuthenticated);
+  useEffect(() => {
+    if (isAuthenticated && !wasAuthed.current) track('registration', { courseId: INTERNSHIP_COURSE_ID });
+    wasAuthed.current = isAuthenticated;
+  }, [isAuthenticated]);
+
   // Guests who tap Enroll are sent to sign in and resumed here afterwards
   useResumePurchase(
     'course',
@@ -129,7 +171,8 @@ export const InternshipOfferPage: React.FC = () => {
     trackViewContent({ id: course.id, title: course.title, category: course.category, price: course.price, isPublished: course.isPublished }, viewKey);
   }, [loading, course, viewKey]);
 
-  const discount = course ? calculateDiscountPercent(course.price, course.originalPrice) : 0;
+  const offerOpen = offer ? offer.offerOpen : true;
+  const discount = course && offerOpen ? calculateDiscountPercent(course.price, course.originalPrice) : 0;
   const instructor = course ? displayInstructor(course.instructor) : null;
   const outcomes = useMemo(() => (course?.learningOutcomes || []).filter(Boolean), [course]);
 
@@ -153,20 +196,32 @@ export const InternshipOfferPage: React.FC = () => {
   }
 
   const enrolled = isEnrolled(course.id);
+  // When the first-100 launch offer is open, show ₹9 with the ₹2,499 strike; once it closes, the backend
+  // charges the regular ₹2,499 (enforced in create-order), so the page shows that price with no strike.
+  const priceNow = offerOpen ? course.price : course.originalPrice;
+  const priceWas = offerOpen ? course.originalPrice : 0;
+  const onEnrollClick = () => track('enroll_click', { courseId: INTERNSHIP_COURSE_ID });
 
   return (
     <div className="pb-28 bg-[#F7F9FC]">
-      <OfferBar course={course} />
-      <OfferMarquee course={course} />
-      <OfferPopup course={course} />
+      {offer && !offerOpen && (
+        <div className="bg-[#1A1A1A] text-white text-center text-[13.5px] px-4 py-2.5">
+          The ₹9 launch offer has ended. This course is now available at its regular price of {formatINR(course.originalPrice)}.
+        </div>
+      )}
+      {offerOpen && <OfferBar course={course} />}
+      {offerOpen && <OfferMarquee course={course} />}
+      {offerOpen && <OfferPopup course={course} />}
       {/* ── Section 1: Hero ─────────────────────────────────────────────── */}
       <section className="relative overflow-hidden text-white bg-[linear-gradient(135deg,#0A1F44_0%,#004AAD_55%,#5E17EB_120%)]">
         <div aria-hidden="true" className="pointer-events-none absolute -top-24 right-0 w-96 h-96 rounded-full bg-[#5271FF]/30 blur-3xl" />
         <div className="relative max-w-[1100px] mx-auto px-5 sm:px-8 pt-10 pb-12 sm:pt-14 sm:pb-16 grid lg:grid-cols-2 gap-10 items-center">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-2 h-8 px-3.5 rounded-full bg-[#FFC400] text-[#1A1A1A] text-[12px] font-extrabold tracking-wide uppercase">
-              <Sparkles className="w-4 h-4" /> Limited-time launch offer
-            </span>
+            {offerOpen && (
+              <span className="inline-flex items-center gap-2 h-8 px-3.5 rounded-full bg-[#FFC400] text-[#1A1A1A] text-[12px] font-extrabold tracking-wide uppercase">
+                <Sparkles className="w-4 h-4" /> Limited-time launch offer
+              </span>
+            )}
             <h1 className="mt-5 font-display text-[2rem] sm:text-[2.75rem] font-extrabold leading-[1.08] [text-wrap:balance]">
               Your First Internship Starts With the Right Preparation
             </h1>
@@ -176,10 +231,23 @@ export const InternshipOfferPage: React.FC = () => {
             </p>
 
             <div className="mt-6 flex items-end gap-3 flex-wrap">
-              <span className="font-display text-[56px] leading-none font-extrabold text-white">{formatINR(course.price)}</span>
-              <span className="pb-2 text-[20px] text-white/60 line-through">{formatINR(course.originalPrice)}</span>
+              <span className="font-display text-[56px] leading-none font-extrabold text-white">{formatINR(priceNow)}</span>
+              {priceWas > 0 && <span className="pb-2 text-[20px] text-white/60 line-through">{formatINR(priceWas)}</span>}
               {discount > 0 && <span className="pb-2 inline-flex items-center h-7 px-2.5 rounded-lg bg-[#FFC400] text-[#1A1A1A] text-[13px] font-extrabold">{discount}% OFF</span>}
             </div>
+
+            {/* Genuine first-100 launch counter (real enrollments; shown only while the offer is open) */}
+            {offerOpen && offer && offer.seatsLeft > 0 && offer.seatsLeft <= offer.seatsTotal && (
+              <div className="mt-5 max-w-sm">
+                <div className="flex items-center justify-between text-[13px] font-semibold text-white/85">
+                  <span>{offer.enrolled} of {offer.seatsTotal} enrolled at {formatINR(course.price)}</span>
+                  <span className="text-[#FFC400]">{offer.seatsLeft} spots left</span>
+                </div>
+                <div className="mt-2 h-2 w-full rounded-full bg-white/15 overflow-hidden" role="progressbar" aria-valuenow={offer.enrolled} aria-valuemin={0} aria-valuemax={offer.seatsTotal} aria-label="Launch offer seats claimed">
+                  <div className="h-full rounded-full bg-[#FFC400]" style={{ width: `${Math.min(100, Math.round((offer.enrolled / offer.seatsTotal) * 100))}%` }} />
+                </div>
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap gap-2.5">
               <Stat icon={PlayCircle} value={`${course.totalLessons} lessons`} label="video lessons" />
@@ -189,7 +257,9 @@ export const InternshipOfferPage: React.FC = () => {
             </div>
 
             <div className="mt-8 flex flex-col sm:flex-row gap-3">
-              <EnrollNowButton course={course} className="w-full sm:w-auto !h-14 !px-8 !text-[16px]" />
+              <span className="contents" onClickCapture={onEnrollClick}>
+                <EnrollNowButton course={course} className="w-full sm:w-auto !h-14 !px-8 !text-[16px]" />
+              </span>
               <button
                 type="button"
                 onClick={() => scrollToId('curriculum')}
@@ -219,8 +289,8 @@ export const InternshipOfferPage: React.FC = () => {
               )}
               <div className="text-[13px] font-bold uppercase tracking-wide text-[#5E17EB]">Complete internship course</div>
               <div className="mt-2 flex items-baseline gap-3">
-                <span className="font-display text-[44px] font-extrabold">{formatINR(course.price)}</span>
-                <span className="text-[18px] text-[#94A3B8] line-through">{formatINR(course.originalPrice)}</span>
+                <span className="font-display text-[44px] font-extrabold">{formatINR(priceNow)}</span>
+                {priceWas > 0 && <span className="text-[18px] text-[#94A3B8] line-through">{formatINR(priceWas)}</span>}
               </div>
               {discount > 0 && <div className="mt-1 text-[14px] font-bold text-emerald-700">You save {formatINR(course.originalPrice - course.price)} ({discount}% off)</div>}
               <ul className="mt-5 space-y-2.5 text-[15px] text-[#334155]">
@@ -228,8 +298,11 @@ export const InternshipOfferPage: React.FC = () => {
                   <li key={f} className="flex items-start gap-2.5"><CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" /><span>{f}</span></li>
                 ))}
               </ul>
-              <div className="mt-6">
-                <CoursePurchaseButton course={course} label="Enroll now" fullWidth className="!h-[52px] !text-[16px]" />
+              <div className="mt-6 space-y-3">
+                <GoogleCheckoutSignin course={course} onSignedIn={() => { void initiateCourseEnrollment(course); }} />
+                <span className="contents" onClickCapture={onEnrollClick}>
+                  <CoursePurchaseButton course={course} label="Enroll now" fullWidth className="!h-[52px] !text-[16px]" />
+                </span>
               </div>
               <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="mt-3 w-full inline-flex items-center justify-center gap-2 h-11 rounded-full border border-[#CBD5E1] text-[14px] font-semibold text-[#111827] hover:bg-[#F8FAFC]">
                 <MessageCircle className="w-4 h-4 text-[#25D366]" /> Ask a question on WhatsApp
@@ -347,13 +420,16 @@ export const InternshipOfferPage: React.FC = () => {
 
         {/* ── Section 7: Offer ──────────────────────────────────────────── */}
         <section className="rounded-[28px] bg-white border-2 border-[#FFC400] p-8 text-center shadow-[0_24px_60px_-30px_rgba(0,74,173,0.4)]">
-          <div className="inline-flex items-center gap-2 h-8 px-3.5 rounded-full bg-[#FFF7E0] text-[#92700E] text-[12px] font-extrabold uppercase tracking-wide"><Sparkles className="w-4 h-4" /> Limited-time launch offer</div>
+          <div className="inline-flex items-center gap-2 h-8 px-3.5 rounded-full bg-[#FFF7E0] text-[#92700E] text-[12px] font-extrabold uppercase tracking-wide"><Sparkles className="w-4 h-4" /> {offerOpen ? 'Limited-time launch offer' : 'Enroll today'}</div>
           <div className="mt-5 flex items-end justify-center gap-3">
-            <span className="font-display text-[64px] leading-none font-extrabold text-[#111827]">{formatINR(course.price)}</span>
-            <span className="pb-2 text-[22px] text-[#94A3B8] line-through">{formatINR(course.originalPrice)}</span>
+            <span className="font-display text-[64px] leading-none font-extrabold text-[#111827]">{formatINR(priceNow)}</span>
+            {priceWas > 0 && <span className="pb-2 text-[22px] text-[#94A3B8] line-through">{formatINR(priceWas)}</span>}
           </div>
           {discount > 0 && <div className="mt-2 text-[16px] font-bold text-emerald-700">Save {formatINR(course.originalPrice - course.price)} — {discount}% off the regular price</div>}
-          <div className="mt-7 flex justify-center"><EnrollNowButton course={course} className="!h-14 !px-10 !text-[16px]" /></div>
+          {offerOpen && offer && offer.seatsLeft > 0 && (
+            <div className="mt-3 text-[14px] font-semibold text-[#92700E]">Only {offer.seatsLeft} of {offer.seatsTotal} launch spots left at {formatINR(course.price)}</div>
+          )}
+          <div className="mt-7 flex justify-center" onClickCapture={onEnrollClick}><EnrollNowButton course={course} className="!h-14 !px-10 !text-[16px]" /></div>
           <p className="mt-3 text-[13px] text-[#64748B]">Taught in English. This course helps you prepare and apply — it does not guarantee an internship or job placement.</p>
         </section>
 
@@ -379,7 +455,7 @@ export const InternshipOfferPage: React.FC = () => {
         {/* Final CTA */}
         <section className="rounded-[28px] bg-[linear-gradient(135deg,#004AAD,#5271FF,#5E17EB)] text-white px-6 py-10 sm:px-12 text-center">
           <h2 className="font-display text-[26px] sm:text-[32px] font-extrabold">Start preparing for your first internship today</h2>
-          <p className="mt-3 text-[16px] text-white/85">Full course for {formatINR(course.price)} · {course.totalLessons} lessons · Certificate of completion</p>
+          <p className="mt-3 text-[16px] text-white/85">Full course for {formatINR(priceNow)} · {course.totalLessons} lessons · Certificate of completion</p>
           <div className="mt-7 flex justify-center">{!enrolled && <EnrollNowButton course={course} className="!h-14 !px-10 !text-[16px]" />}
             {enrolled && <CoursePurchaseButton course={course} label="Enroll now" variant="light" />}
           </div>

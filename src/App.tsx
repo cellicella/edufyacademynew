@@ -69,6 +69,7 @@ import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminCoursesPage } from './pages/admin/AdminCoursesPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
+import { AdminConversionsPage } from './pages/admin/AdminConversionsPage';
 import { AdminRevenuePage } from './pages/admin/AdminRevenuePage';
 import { AdminBundlesPage } from './pages/admin/AdminBundlesPage';
 import { AdminLessonImporterPage } from './pages/admin/AdminLessonImporterPage';
@@ -204,6 +205,7 @@ export default function App() {
                 <Route path="courses/new" element={<CourseCreatorPage />} />
                 <Route path="courses/:id/edit" element={<CourseCreatorPage />} />
                 <Route path="reports" element={<AdminReportsPage />} />
+                <Route path="conversions" element={<AdminConversionsPage />} />
                 <Route path="revenue" element={<AdminRevenuePage />} />
                 <Route path="bundles" element={<AdminBundlesPage />} />
                 <Route path="lesson-import" element={<AdminLessonImporterPage />} />

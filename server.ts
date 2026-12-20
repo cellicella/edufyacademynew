@@ -229,6 +229,57 @@ app.get('/api/health', async (req: Request, res: Response) => {
  * Body: { courseId } | { courseIds: string[] } | { bundleId }
  * Prices always come from the database — never from the client.
  */
+/** Whitelists non-PII campaign/device context from the client for storage in payments.notes and analytics. */
+function pickTrackingContext(raw: any): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  for (const f of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'device', 'state', 'visitor_id', 'session_id', 'referrer']) {
+    const v = raw[f];
+    if (typeof v === 'string' && v.trim()) out[f] = v.trim().slice(0, 300);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Anonymous funnel event ingest (page_view / enroll_click / registration). No personal data is stored; writes
+ * go through the service role into analytics_events and are de-duplicated by event_id. Never affects checkout.
+ */
+app.post('/api/track', async (req: Request, res: Response) => {
+  try {
+    if (!supabaseAdmin) return res.status(204).end();
+    const b = req.body || {};
+    const type = String(b.type || '');
+    if (!['page_view', 'enroll_click', 'registration'].includes(type)) return res.status(204).end();
+    const eventId = String(b.event_id || '').slice(0, 200);
+    if (!eventId) return res.status(204).end();
+    const ctx = pickTrackingContext(b.context) || {};
+    const device = ['android', 'ios', 'desktop'].includes(String(ctx.device)) ? ctx.device : null;
+    await supabaseAdmin.from('analytics_events').upsert(
+      {
+        event_id: eventId,
+        type,
+        course_id: typeof b.course_id === 'string' ? b.course_id.slice(0, 100) : null,
+        utm_source: ctx.utm_source || null,
+        utm_medium: ctx.utm_medium || null,
+        utm_campaign: ctx.utm_campaign || null,
+        utm_term: ctx.utm_term || null,
+        utm_content: ctx.utm_content || null,
+        device,
+        state: ctx.state || null,
+        path: typeof b.path === 'string' ? b.path.slice(0, 300) : null,
+        visitor_id: ctx.visitor_id || null,
+        session_id: ctx.session_id || null,
+        is_test: b.is_test === true,
+      },
+      { onConflict: 'event_id', ignoreDuplicates: true }
+    );
+    return res.status(204).end();
+  } catch {
+    // Analytics must never surface an error to the client
+    return res.status(204).end();
+  }
+});
+
 app.post('/api/payments/create-order', async (req: Request, res: Response) => {
   try {
     const user = await getAuthUser(req);
@@ -271,12 +322,32 @@ app.post('/api/payments/create-order', async (req: Request, res: Response) => {
       }
       const { data: coursesData } = await supabaseAdmin
         .from('courses')
-        .select('id, price, title, is_published')
+        .select('id, price, original_price, title, is_published')
         .in('id', requested)
         .eq('is_published', true);
       if (!coursesData || coursesData.length === 0) {
         return res.status(404).json({ error: 'Course(s) not found or not published.' });
       }
+
+      // First-100 launch offer: the internship course sells at ₹9 only for the first 100 genuine enrollments.
+      // Once 100 learners have actually enrolled, the ₹9 price is retired and the regular price applies.
+      // Enforced server-side (the landing page mirrors this via get_internship_offer_status). The price is
+      // always taken from the database, never the client. Dormant until the real enrollment count reaches the cap.
+      const INTERNSHIP_COURSE_ID = 'course-adilo-39nitmwa';
+      const INTERNSHIP_SEAT_CAP = 100;
+      if ((coursesData as any[]).some((c) => c.id === INTERNSHIP_COURSE_ID)) {
+        const { count: internshipEnrolled } = await supabaseAdmin
+          .from('enrollments')
+          .select('id', { count: 'exact', head: true })
+          .eq('course_id', INTERNSHIP_COURSE_ID)
+          .eq('status', 'active');
+        if ((internshipEnrolled || 0) >= INTERNSHIP_SEAT_CAP) {
+          for (const c of coursesData as any[]) {
+            if (c.id === INTERNSHIP_COURSE_ID && c.original_price != null) c.price = c.original_price;
+          }
+        }
+      }
+
       targetCourseIds = coursesData.map((c: any) => c.id);
       totalPrice = coursesData.reduce((sum: number, c: any) => sum + (parseFloat(c.price) || 0), 0);
       displayTitle = coursesData.length === 1 ? coursesData[0].title : `Edufy Learning Bundle (${coursesData.length} Courses)`;
@@ -350,7 +421,7 @@ app.post('/api/payments/create-order', async (req: Request, res: Response) => {
       currency,
       status: 'created',
       receipt: receiptId,
-      notes: { courseTitle: displayTitle, courseIds: unowned, bundleId: bundle?.id || null },
+      notes: { courseTitle: displayTitle, courseIds: unowned, bundleId: bundle?.id || null, context: pickTrackingContext((req.body || {}).context) },
     });
     if (payErr) throw payErr;
 

@@ -5,6 +5,7 @@ import { supabase, isSupabaseConfigured, getAuthToken } from '../lib/supabase';
 import { Course } from '../types';
 import { readJson } from '../lib/http';
 import { API_BASE_URL } from '../services/api';
+import { getCheckoutContext } from '../lib/checkoutContext';
 
 interface Toast {
   id: string;
@@ -285,6 +286,7 @@ export const CartWishlistProvider: React.FC<{ children: React.ReactNode }> = ({ 
         body: JSON.stringify({
           courseId: course.id,
           currency: 'INR',
+          context: getCheckoutContext(), // non-PII campaign/device context for analytics (never affects price)
         }),
       });
 

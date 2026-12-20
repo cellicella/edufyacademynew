@@ -26,6 +26,7 @@ import {
   Megaphone,
   Tags,
   Newspaper,
+  BarChart3,
   Settings as SettingsIcon,
 } from 'lucide-react';
 
@@ -38,6 +39,7 @@ export const AdminLayout: React.FC = () => {
   const navItems = [
     { label: 'Overview', href: '/admin', icon: TrendingUp },
     { label: 'Revenue', href: '/admin/revenue', icon: IndianRupee },
+    { label: 'Conversions', href: '/admin/conversions', icon: BarChart3 },
     { label: 'Courses', href: '/admin/courses', icon: BookCheck },
     { label: 'Create course', href: '/admin/courses/new', icon: PlusCircle },
     { label: 'Bulk lesson import', href: '/admin/lesson-import', icon: FileSpreadsheet },

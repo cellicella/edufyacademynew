@@ -12,7 +12,10 @@ export const GOOGLE_CLIENT_ID_RE = /^[0-9]{6,}-[a-z0-9]+\.apps\.googleuserconten
 let scriptPromise: Promise<any> | null = null;
 let initialisedFor = '';
 let rawNonce = '';
-let handler: ((credential: string, nonce: string) => void) | null = null;
+// `selectBy` is Google's CredentialResponse.select_by: values starting with "btn" mean the user clicked the
+// rendered button; "auto"/"user" mean the passive One Tap prompt. Callers use it to avoid auto-advancing to
+// payment after a passive One Tap sign-in.
+let handler: ((credential: string, nonce: string, selectBy?: string) => void) | null = null;
 
 export function loadGis(): Promise<any> {
   if (typeof window === 'undefined') return Promise.reject(new Error('No browser'));
@@ -40,7 +43,7 @@ async function sha256Hex(v: string): Promise<string> {
 }
 
 /** Loads GIS and initialises it once for this client ID. The latest registered handler receives credentials. */
-export async function prepareGoogle(clientId: string, onCredential: (credential: string, nonce: string) => void): Promise<any> {
+export async function prepareGoogle(clientId: string, onCredential: (credential: string, nonce: string, selectBy?: string) => void): Promise<any> {
   if (!GOOGLE_CLIENT_ID_RE.test(clientId)) throw new Error('Google Client ID is not configured.');
   handler = onCredential;
   const google = await loadGis();
@@ -49,8 +52,8 @@ export async function prepareGoogle(clientId: string, onCredential: (credential:
     google.accounts.id.initialize({
       client_id: clientId,
       nonce: await sha256Hex(rawNonce),
-      callback: (resp: { credential?: string }) => {
-        if (resp?.credential && handler) handler(resp.credential, rawNonce);
+      callback: (resp: { credential?: string; select_by?: string }) => {
+        if (resp?.credential && handler) handler(resp.credential, rawNonce, resp.select_by);
       },
       auto_select: false,
       cancel_on_tap_outside: true,
