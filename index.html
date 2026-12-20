@@ -39,6 +39,18 @@
         gtag('js', new Date());
       })(window, document, location.pathname);
     </script>
+    <!-- Microsoft Clarity (project zvxmjsi4av) — session analytics and heatmaps. Loaded on every page except the
+         sign-in callback, password reset and dashboard pages (their address can carry sign-in codes). -->
+    <script>
+      (function (path) {
+        if (/^\/(auth|reset-password|forgot-password|admin|instructor)(\/|$)/i.test(path)) return;
+        (function(c,l,a,r,i,t,y){
+            c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+            t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+            y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+        })(window, document, "clarity", "script", "zvxmjsi4av");
+      })(location.pathname);
+    </script>
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/brand/edufy-logo-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/brand/edufy-logo-192.png" />
