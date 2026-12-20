@@ -28,7 +28,7 @@ import { trackViewContent } from '../../lib/metaEvents';
 import { useSeo } from '../../lib/seo';
 
 /**
- * Dedicated, conversion-focused landing page for the paid-ad ₹9 internship offer (/internship).
+ * Dedicated, conversion-focused landing page for the paid-ad ₹9 internship offer (/how-to-land-your-first-internship).
  * It reuses the real course data (curriculum, instructor, price) and the existing enrollment flow
  * (CoursePurchaseButton / EnrollNowButton → server order → Razorpay → verification). Nothing about the
  * checkout, database or other courses is changed. No invented lessons, credentials or fake scarcity.
@@ -206,6 +206,17 @@ export const InternshipOfferPage: React.FC = () => {
           {/* Price / offer card */}
           <div className="lg:justify-self-end w-full max-w-md">
             <div className="rounded-[24px] bg-white text-[#111827] p-6 shadow-[0_30px_70px_-30px_rgba(0,0,0,0.5)]">
+              {course.thumbnail && (
+                <img
+                  src={course.thumbnail}
+                  alt={course.title}
+                  width={640}
+                  height={360}
+                  loading="eager"
+                  referrerPolicy="no-referrer"
+                  className="mb-5 w-full aspect-video object-cover rounded-2xl ring-1 ring-black/5"
+                />
+              )}
               <div className="text-[13px] font-bold uppercase tracking-wide text-[#5E17EB]">Complete internship course</div>
               <div className="mt-2 flex items-baseline gap-3">
                 <span className="font-display text-[44px] font-extrabold">{formatINR(course.price)}</span>

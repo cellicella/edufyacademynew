@@ -26,6 +26,9 @@ ErrorDocument 404 /404.html
   # 2. API paths never fall through to the website (the API lives on api.edufyacademy.com)
   RewriteRule ^api(/|$) - [R=404,L]
 
+  # 2a. Short /internship address → the readable internship landing-page address (one permanent redirect)
+  RewriteRule ^internship/?$ /how-to-land-your-first-internship [R=301,L]
+
   # 2b. Old course addresses (/courses/<id>) → the course's readable address. Rules are written here by the
   #     build (scripts/seo/prerender.ts) from the published courses; keep the marker line below.
   # @EDUFY_COURSE_REDIRECTS
@@ -44,7 +47,7 @@ ErrorDocument 404 /404.html
   #    Keep this list in line with the routes in src/App.tsx.
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule !^(courses|categories|bundles|instructors|instructor|verify-certificate|about|contact|become-instructor|faq|blog|privacy|terms|refund|login|register|forgot-password|reset-password|auth|learn|student|admin)(/|$) - [R=404,L]
+  RewriteRule !^(courses|categories|bundles|instructors|instructor|verify-certificate|about|contact|become-instructor|faq|blog|privacy|terms|refund|how-to-land-your-first-internship|login|register|forgot-password|reset-password|auth|learn|student|admin)(/|$) - [R=404,L]
 
   # 5. Single-page app: every route that is not a real file or folder returns index.html,
   #    so refreshing /courses/abc, /student/courses or /admin/settings works.

@@ -113,7 +113,7 @@ export default function App() {
                 <Route index element={<HomePage />} />
                 <Route path="courses" element={<MarketplacePage />} />
                 <Route path="courses/:id" element={<CourseDetailsPage />} />
-                <Route path="internship" element={<InternshipOfferPage />} />
+                <Route path="how-to-land-your-first-internship" element={<InternshipOfferPage />} />
                 <Route path="categories" element={<CategoriesPage />} />
                 <Route path="bundles" element={<BundlesPage />} />
                 <Route path="bundles/:id" element={<BundleDetailsPage />} />

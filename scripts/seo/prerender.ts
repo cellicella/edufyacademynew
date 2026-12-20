@@ -360,6 +360,31 @@ export function buildSeoFiles(template: string, d: SeoData): Map<string, string>
     sitemap.push({ path: p, changefreq: 'monthly', priority: 0.4 });
   }
 
+  // Paid-ad landing page /how-to-land-your-first-internship (React: InternshipOfferPage). Prerendered so it returns HTTP 200
+  // instead of a 404 (Meta rejects landing pages that 404). Kept out of search (noindex) and out of the sitemap
+  // to avoid duplicating the course page. Self-guarded: a failure here never affects the other SEO pages.
+  try {
+    const INTERNSHIP_COURSE_ID = 'course-adilo-39nitmwa';
+    const ic = d.courses.find((c) => c.id === INTERNSHIP_COURSE_ID || /how-to-land-your-first-internship/i.test(c.slug || ''));
+    const title = `Land Your First Internship — ₹9 Launch Offer | ${SITE_NAME}`;
+    const description = 'Land your first internship: build a standout resume, optimise your LinkedIn and ace interviews. Self-paced online course with a certificate — ₹9 for a limited time.';
+    let main =
+      `<h1>How to Land Your First Internship: Resume, LinkedIn, Interviews and Offers</h1>` +
+      `<p>${esc(description)}</p>` +
+      `<p>Launch offer: <strong>₹9</strong>${ic && ic.originalPrice && ic.originalPrice > ic.price ? ` (regularly ₹${Math.round(ic.originalPrice).toLocaleString('en-IN')})` : ''}.</p>`;
+    if (ic) {
+      main +=
+        `<ul>${ic.totalLessons ? `<li>${ic.totalLessons} ${ic.totalLessons === 1 ? 'lesson' : 'lessons'}</li>` : ''}${ic.durationHours ? `<li>${ic.durationHours} hours of video</li>` : ''}${ic.language ? `<li>Language: ${esc(ic.language)}</li>` : ''}<li>Certificate of completion</li></ul>` +
+        (ic.sections?.length
+          ? `<section><h2>Course curriculum</h2>${ic.sections.map((s) => `<h3>${esc(s.title)}</h3><ol>${s.lessons.map((l) => `<li>${esc(l.title)}${l.minutes ? ` (${l.minutes} min)` : ''}</li>`).join('')}</ol>`).join('')}</section>`
+          : '') +
+        `<p>${link(coursePath(ic), 'Enroll for ₹9')}</p>`;
+    }
+    out('/how-to-land-your-first-internship', renderPage(template, { path: '/how-to-land-your-first-internship', title, description, robots: 'noindex, follow', ld: [], body: page(main) }));
+  } catch (e) {
+    console.warn(`[seo] /internship page skipped: ${(e as Error).message}`);
+  }
+
   // Unknown addresses: the app shell (it shows its "page not found" view), never indexed, served with HTTP 404
   files.set('404.html', renderPage(template, { path: '/404', title: `Page not found | ${SITE_NAME}`, description: 'The page you are looking for could not be found on Edufy Academy.', robots: 'noindex, follow', ld: [], body: page(`<h1>Page not found</h1><p>${link('/', 'Go to the Edufy Academy home page')} or ${link('/courses', 'browse all courses')}.</p>`) }).replace(/\s*<link rel="canonical"[^>]*>/i, '').replace(/\s*<meta property="og:url"[^>]*>/i, ''));
   files.set('sitemap.xml', sitemapXml(sitemap));
