@@ -12,6 +12,14 @@ export const SITE_URL = 'https://edufyacademy.com';
 export const SITE_NAME = 'Edufy Academy';
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/brand/edufy-logo-512.png`;
 
+/**
+ * Canonical brand description for the Organization entity. Written to clearly and distinctly identify Edufy
+ * Academy as an independent Indian online learning platform (disambiguating it from similarly-named, unrelated
+ * companies). Accurate only — no invented credentials, addresses or affiliations.
+ */
+export const EDUFY_ORG_DESCRIPTION =
+  'Edufy Academy is an independent online learning platform offering affordable, self-paced online courses with video lessons, quizzes and verifiable certificates for students, graduates, job seekers and working professionals across India.';
+
 export interface PageSeo {
   path: string;
   title: string;
@@ -327,11 +335,15 @@ export function organizationLd(o: OrgInfo = {}) {
     '@type': 'EducationalOrganization',
     '@id': `${SITE_URL}/#organization`,
     name: o.name || SITE_NAME,
+    alternateName: 'Edufy',
     url: `${SITE_URL}/`,
     logo: DEFAULT_OG_IMAGE,
+    // Distinct, consistent brand description so search engines identify Edufy Academy as its own entity.
+    description: EDUFY_ORG_DESCRIPTION,
+    // Primary market (accurate; no specific address is claimed).
+    areaServed: { '@type': 'Country', name: 'India' },
   };
   if (o.legalName) ld.legalName = o.legalName;
-  if (o.description) ld.description = o.description;
   if (o.sameAs?.length) ld.sameAs = o.sameAs;
   if (o.telephone || o.email) {
     ld.contactPoint = { '@type': 'ContactPoint', contactType: 'customer support', ...(o.telephone ? { telephone: o.telephone } : {}), ...(o.email ? { email: o.email } : {}) };
